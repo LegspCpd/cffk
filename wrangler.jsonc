@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cffk",
-  "compatibility_date": "2026-03-12",
+  "compatibility_date": "2026-11-27",
   "keep_vars": true,
   "main": "vike:server-entry",
   "send_email": [
@@ -9,17 +9,30 @@
       "name": "EMAIL"
     }
   ],
+  "routes": [
+    {
+      "pattern": "fk.legspcpd.top",
+      "custom_domain": true,
+      "zone_name": "legspcpd.top",
+      "enabled": true,
+      "previews_enabled": false
+    }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "cffk_db",
-      "migrations_dir": "database/migrations",
-      // "database_id": "6ccaa772-9379-494a-8548-7a1bb74e30da" // 一键部署必须注释/
+      // 已部署的实例必须填写真实 database_id。这一行留成注释时 wrangler 每次部署都会
+      // 尝试新建一个 D1 数据库，免费额度用尽后部署会直接失败。
+      "database_id": "b485fdcc-b926-4902-9a56-eb8bf60bcdeb",
+      "migrations_dir": "database/migrations"
     }
   ],
   "compatibility_flags": [
     "nodejs_compat",
-     "global_fetch_strictly_public"
+    "global_fetch_strictly_public"
   ],
   "triggers": {
     "crons": ["* * * * *"]
