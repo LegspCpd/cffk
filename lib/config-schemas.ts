@@ -1,4 +1,5 @@
 import { isStorefrontLocale, type StorefrontLocale } from "@/lib/i18n/locale";
+import { isCurrencyCode } from "@/lib/money";
 
 export type AlipayMode = "web" | "face_to_face";
 
@@ -69,7 +70,59 @@ export type PerpayConfig = {
   returnUrl: string;
 };
 
-export type PaymentProviderConfig = AlipayConfig | EpayConfig | BepusdtConfig | StripeConfig | HashpayConfig | PerpayConfig;
+export type WechatPayMode = "native" | "h5";
+
+export type WechatConfig = {
+  schemaVersion: 1;
+  mode: WechatPayMode;
+  mchId: string;
+  appId: string;
+  merchantSerialNo: string;
+  merchantPrivateKey: string;
+  apiV3Key: string;
+  platformPublicKey: string;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type LtzfConfig = {
+  schemaVersion: 1;
+  mchId: string;
+  key: string;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type XunhupayConfig = {
+  schemaVersion: 1;
+  baseUrl: string;
+  appId: string;
+  appSecret: string;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type PaypalConfig = {
+  schemaVersion: 1;
+  baseUrl: string;
+  clientId: string;
+  clientSecret: string;
+  webhookId: string;
+  currency: string;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type NowpaymentsConfig = {
+  schemaVersion: 1;
+  apiKey: string;
+  ipnSecret: string;
+  currency: string;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type PaymentProviderConfig = AlipayConfig | EpayConfig | BepusdtConfig | StripeConfig | HashpayConfig | PerpayConfig | WechatConfig | LtzfConfig | XunhupayConfig | PaypalConfig | NowpaymentsConfig;
 
 export type EmailProviderConfig =
   | { kind: "smtp"; host: string; port: number; secure: boolean; username: string; password: string; authType?: "plain" | "login" | "cram-md5"; from: string; fromName?: string; replyTo?: string }
@@ -272,6 +325,100 @@ export function parsePerpayConfig(json: string): PerpayConfig {
     baseUrl: parsed.origin,
     apiSecret: requirePerpaySecret(value.apiSecret, "apiSecret"),
     webhookSecret: requirePerpaySecret(value.webhookSecret, "webhookSecret"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+function requirePemKey(value: unknown, field: string, label: string) {
+  const text = requireString(value, field).replace(/\\n/g, "\n");
+  if (!text.includes("-----BEGIN PUBLIC KEY-----")) throw new Error(`Invalid configuration: ${field} must be a ${label} PEM public key`);
+  return text;
+}
+
+function requirePkcs8Key(value: unknown, field: string) {
+  const text = requireString(value, field).replace(/\\n/g, "\n");
+  if (/-----BEGIN (RSA )?(PUBLIC KEY|CERTIFICATE)-----/.test(text)) throw new Error(`Invalid configuration: ${field} must be a PKCS#8 private key`);
+  return text;
+}
+
+function requireCurrency(value: unknown, field: string) {
+  const text = requireString(value, field).toUpperCase();
+  if (!isCurrencyCode(text)) throw new Error(`Invalid configuration: ${field} is not a supported currency`);
+  return text;
+}
+
+export function parseWechatConfig(json: string): WechatConfig {
+  const value = parseJsonObject(json, "WeChat Pay");
+  requireSchemaVersion(value, "schemaVersion");
+  const mode = value.mode === "h5" ? "h5" : value.mode === "native" ? "native" : null;
+  if (!mode) throw new Error("Invalid configuration: mode must be native or h5");
+  const apiV3Key = requireString(value.apiV3Key, "apiV3Key");
+  if (apiV3Key.length !== 32) throw new Error("Invalid configuration: apiV3Key must be 32 characters");
+  return {
+    schemaVersion: 1,
+    mode,
+    mchId: requireString(value.mchId, "mchId"),
+    appId: requireString(value.appId, "appId"),
+    merchantSerialNo: requireString(value.merchantSerialNo, "merchantSerialNo"),
+    merchantPrivateKey: requirePkcs8Key(value.merchantPrivateKey, "merchantPrivateKey"),
+    apiV3Key,
+    platformPublicKey: requirePemKey(value.platformPublicKey, "platformPublicKey", "微信支付公钥"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+export function parseLtzfConfig(json: string): LtzfConfig {
+  const value = parseJsonObject(json, "蓝兔支付");
+  requireSchemaVersion(value, "schemaVersion");
+  return {
+    schemaVersion: 1,
+    mchId: requireString(value.mchId, "mchId"),
+    key: requireString(value.key, "key"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+export function parseXunhupayConfig(json: string): XunhupayConfig {
+  const value = parseJsonObject(json, "虎皮椒");
+  requireSchemaVersion(value, "schemaVersion");
+  return {
+    schemaVersion: 1,
+    baseUrl: requireUrl(value.baseUrl, "baseUrl").replace(/\/+$/, ""),
+    appId: requireString(value.appId, "appId"),
+    appSecret: requireString(value.appSecret, "appSecret"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+export function parsePaypalConfig(json: string): PaypalConfig {
+  const value = parseJsonObject(json, "PayPal");
+  requireSchemaVersion(value, "schemaVersion");
+  const baseUrl = requireUrl(value.baseUrl, "baseUrl").replace(/\/+$/, "");
+  if (!baseUrl.startsWith("https://")) throw new Error("Invalid configuration: baseUrl must use HTTPS");
+  return {
+    schemaVersion: 1,
+    baseUrl,
+    clientId: requireString(value.clientId, "clientId"),
+    clientSecret: requireString(value.clientSecret, "clientSecret"),
+    webhookId: requireString(value.webhookId, "webhookId"),
+    currency: requireCurrency(value.currency, "currency"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+export function parseNowpaymentsConfig(json: string): NowpaymentsConfig {
+  const value = parseJsonObject(json, "NOWPayments");
+  requireSchemaVersion(value, "schemaVersion");
+  return {
+    schemaVersion: 1,
+    apiKey: requireString(value.apiKey, "apiKey"),
+    ipnSecret: requireString(value.ipnSecret, "ipnSecret"),
+    currency: requireCurrency(value.currency, "currency"),
     notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
     returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
   };

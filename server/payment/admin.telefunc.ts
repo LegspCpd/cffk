@@ -6,6 +6,8 @@ import { paymentLog, paymentProvider, siteSetting } from "@/database/drizzle/sch
 import { appError } from "@/lib/app-error";
 import { mergeJsonFormValues, redactJsonFormValues, type JsonFormSubmitValues, type JsonFormValues } from "@/lib/json-form-values";
 import { getPaymentUrlDefaults, getPaymentUrlPaths, getProviderDefinition, paymentProviderDefinitions, parseProviderConfig, type PaymentProviderKind } from "./registry";
+import { providerSupportsCurrency } from "./config";
+import { isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { paymentRepository } from "./repository";
 
 
@@ -76,7 +78,7 @@ export function mergePaymentProviderConfig(input: {
   return configJson;
 }
 
-function getSafeForm(provider: string, name: string, isEnabled: boolean, sort: number, configJson: string, siteUrl: string | null, updatedAt?: Date) {
+function getSafeForm(provider: string, name: string, isEnabled: boolean, sort: number, configJson: string, siteUrl: string | null, siteCurrency: CurrencyCode, updatedAt?: Date) {
   const definition = getProviderDefinition(provider);
   if (!definition) return null;
   let parsed: Record<string, unknown> = {};
@@ -100,25 +102,29 @@ function getSafeForm(provider: string, name: string, isEnabled: boolean, sort: n
     returnUrl: rebasePaymentUrl(parsed.returnUrl, urlDefaults.returnUrl, siteUrl),
   };
   const { values, configuredSecrets } = redactJsonFormValues(definition.fields, displayValues);
-  return { provider, title: definition.title, name, isEnabled, sort, currency, updatedAt: updatedAt?.toISOString() ?? null, valid, schemaVersion: definition.schemaVersion, fields: definition.fields, values: values as JsonFormValues, configuredSecrets, siteUrl };
+  // An enabled provider whose currency differs from the store currency stays saved
+  // but never reaches the storefront, so the list has to show that state.
+  const currencyMismatch = valid && isEnabled && !providerSupportsCurrency(definition, parsed, siteCurrency);
+  return { provider, title: definition.title, name, isEnabled, sort, currency, currencyMismatch, updatedAt: updatedAt?.toISOString() ?? null, valid, schemaVersion: definition.schemaVersion, fields: definition.fields, values: values as JsonFormValues, configuredSecrets, siteUrl };
 }
 
 async function internalOnGetPaymentProviders() {
   const { db } = requireAdmin();
-  const [settings] = await db.select({ siteUrl: siteSetting.siteUrl }).from(siteSetting).where(eq(siteSetting.id, 1)).limit(1);
+  const [settings] = await db.select({ siteUrl: siteSetting.siteUrl, currency: siteSetting.currency }).from(siteSetting).where(eq(siteSetting.id, 1)).limit(1);
+  const siteCurrency = isCurrencyCode(settings?.currency) ? settings.currency : "CNY";
   const records = await db.select().from(paymentProvider).orderBy(asc(paymentProvider.sort), asc(paymentProvider.id));
   const byProvider = new Map(records.map((record) => [record.provider, record]));
   return (Object.keys(paymentProviderDefinitions) as PaymentProviderKind[]).map((provider, index) => {
     const record = byProvider.get(provider);
-    return getSafeForm(provider, record?.name ?? paymentProviderDefinitions[provider].title, record?.isEnabled ?? false, record?.sort ?? (index + 1) * 10, record?.configJson ?? JSON.stringify(paymentProviderDefinitions[provider].defaults), settings?.siteUrl ?? null, record?.updatedAt)!;
+    return getSafeForm(provider, record?.name ?? paymentProviderDefinitions[provider].title, record?.isEnabled ?? false, record?.sort ?? (index + 1) * 10, record?.configJson ?? JSON.stringify(paymentProviderDefinitions[provider].defaults), settings?.siteUrl ?? null, siteCurrency, record?.updatedAt)!;
   });
 }
 
 async function internalOnGetPaymentProviderForm(input: { provider: PaymentProviderKind }) {
   const { db } = requireAdmin();
-  const [settings] = await db.select({ siteUrl: siteSetting.siteUrl }).from(siteSetting).where(eq(siteSetting.id, 1)).limit(1);
+  const [settings] = await db.select({ siteUrl: siteSetting.siteUrl, currency: siteSetting.currency }).from(siteSetting).where(eq(siteSetting.id, 1)).limit(1);
   const [record] = await db.select().from(paymentProvider).where(eq(paymentProvider.provider, input.provider)).limit(1);
-  return getSafeForm(input.provider, record?.name ?? paymentProviderDefinitions[input.provider].title, record?.isEnabled ?? false, record?.sort ?? 0, record?.configJson ?? JSON.stringify(paymentProviderDefinitions[input.provider].defaults), settings?.siteUrl ?? null, record?.updatedAt);
+  return getSafeForm(input.provider, record?.name ?? paymentProviderDefinitions[input.provider].title, record?.isEnabled ?? false, record?.sort ?? 0, record?.configJson ?? JSON.stringify(paymentProviderDefinitions[input.provider].defaults), settings?.siteUrl ?? null, isCurrencyCode(settings?.currency) ? settings.currency : "CNY", record?.updatedAt);
 }
 
 async function savePaymentProvider(input: {

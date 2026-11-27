@@ -10,6 +10,17 @@ export function formatCentsAsYuan(value: number): string {
   return (value / 100).toFixed(2);
 }
 
+/**
+ * Providers whose checkout page renders a QR code and polls the order status.
+ * WeChat Pay (Native), 蓝兔支付 and 虎皮椒 all settle a desktop order with a
+ * scannable code instead of a redirect.
+ */
+const QR_CHECKOUT_PROVIDERS = new Set(["PERPAY", "WECHAT", "LTZF", "XUNHUPAY"]);
+
+export function isQrCheckoutProvider(provider: string, channel?: string | null) {
+  return QR_CHECKOUT_PROVIDERS.has(provider) || (provider === "ALIPAY" && channel === "face_to_face");
+}
+
 export function cacheQrPayment(payment: {
   orderNo: string;
   payment?: { mode?: string; qrCode?: string; payableAmount?: number } | null;

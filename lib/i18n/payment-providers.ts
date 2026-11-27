@@ -9,12 +9,17 @@ const defaultNames: Record<string, string> = {
   STRIPE: "Stripe",
   HASHPAY: "HashPay",
   PERPAY: "PerPay",
+  WECHAT: "微信支付",
+  LTZF: "蓝兔支付",
+  XUNHUPAY: "虎皮椒",
+  PAYPAL: "PayPal",
+  NOWPAYMENTS: "NOWPayments",
 };
 
 const localizedNames: Record<StorefrontLocale, Record<string, string>> = {
   "zh-CN": defaultNames,
-  "zh-TW": { ALIPAY: "支付寶", EPAY: "易支付" },
-  "en-US": { ALIPAY: "Alipay", EPAY: "EPay" },
+  "zh-TW": { ALIPAY: "支付寶", EPAY: "易支付", WECHAT: "微信支付", LTZF: "藍兔支付" },
+  "en-US": { ALIPAY: "Alipay", EPAY: "EPay", WECHAT: "WeChat Pay", LTZF: "Lantu Pay", XUNHUPAY: "Hupijiao" },
 };
 
 /**

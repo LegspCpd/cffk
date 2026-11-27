@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
-import { parseBepusdtConfig, parseEpayConfig, parseHashpayConfig, parseStripeConfig, parsePerpayConfig } from "@/lib/config-schemas";
+import { parseBepusdtConfig, parseEpayConfig, parseHashpayConfig, parseLtzfConfig, parseNowpaymentsConfig, parsePaypalConfig, parsePerpayConfig, parseStripeConfig, parseWechatConfig, parseXunhupayConfig } from "@/lib/config-schemas";
 import { amountToMinor, isCurrencyCode, minorToAmount } from "@/lib/money";
+import { createLtzfAdapter } from "./ltzf";
+import { createNowpaymentsAdapter } from "./nowpayments";
+import { createPaypalAdapter } from "./paypal";
 import { createPerpayAdapter } from "./perpay";
+import { createWechatAdapter } from "./wechat";
+import { createXunhupayAdapter } from "./xunhupay";
 import { createEpayAdapter } from "./epay";
 import { createAlipayPayment, queryAlipayPayment, verifyAlipayCallback } from "./alipay";
 import type { PaymentAdapter, PaymentNotifyResult } from "./types";
@@ -124,6 +129,11 @@ export function createProviderAdapter(provider: PaymentProviderKind, config: Rec
     };
   }
   if (provider === "PERPAY") return createPerpayAdapter(parsePerpayConfig(json));
+  if (provider === "WECHAT") return createWechatAdapter(parseWechatConfig(json));
+  if (provider === "LTZF") return createLtzfAdapter(parseLtzfConfig(json));
+  if (provider === "XUNHUPAY") return createXunhupayAdapter(parseXunhupayConfig(json));
+  if (provider === "PAYPAL") return createPaypalAdapter(parsePaypalConfig(json));
+  if (provider === "NOWPAYMENTS") return createNowpaymentsAdapter(parseNowpaymentsConfig(json));
   const parsed = parseHashpayConfig(json);
   const hashpayCurrency = isCurrencyCode(parsed.currency) ? parsed.currency : "CNY";
   return {

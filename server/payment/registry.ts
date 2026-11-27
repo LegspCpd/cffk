@@ -1,18 +1,23 @@
 import { createProviderAdapter } from "./providers";
 import type { PaymentAdapter } from "./types";
 import { validateJsonFormValues, type JsonFormFieldDefinition, type JsonFormValues } from "@/lib/json-form-values";
-import type { CurrencyCode } from "@/lib/money";
+import { currencySelectOptions, type CurrencyCode } from "@/lib/money";
 import {
   parseAlipayConfig,
   parseBepusdtConfig,
   parseEpayConfig,
   parseHashpayConfig,
+  parseLtzfConfig,
+  parseNowpaymentsConfig,
+  parsePaypalConfig,
   parsePerpayConfig,
   parseStripeConfig,
+  parseWechatConfig,
+  parseXunhupayConfig,
   type PaymentProviderConfig,
 } from "@/lib/config-schemas";
 
-export type PaymentProviderKind = "ALIPAY" | "EPAY" | "BEPUSDT" | "STRIPE" | "HASHPAY" | "PERPAY";
+export type PaymentProviderKind = "ALIPAY" | "EPAY" | "BEPUSDT" | "STRIPE" | "HASHPAY" | "PERPAY" | "WECHAT" | "LTZF" | "XUNHUPAY" | "PAYPAL" | "NOWPAYMENTS";
 export type PaymentChannel = "web" | "wap" | "face_to_face" | "alipay" | "wxpay";
 
 
@@ -31,6 +36,15 @@ export type ProviderDefinition = {
 
   callbackResponse: "text" | "json";
 };
+
+/**
+ * Currency pickers are generated from the site currency table so adding a
+ * currency in `lib/money.ts` never leaves a provider dropdown stale. Each list
+ * holds only the codes that provider settles in.
+ */
+const STRIPE_CURRENCIES: readonly CurrencyCode[] = ["AED", "AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "INR", "JPY", "MXN", "MYR", "NOK", "NZD", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "TWD", "USD", "ZAR"];
+const PAYPAL_CURRENCIES: readonly CurrencyCode[] = ["AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "JPY", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RUB", "SEK", "SGD", "THB", "TWD", "USD"];
+const NOWPAYMENTS_CURRENCIES: readonly CurrencyCode[] = ["USD", "EUR", "GBP", "AUD", "CAD", "JPY", "CNY"];
 
 const common = {
   notifyUrl: { key: "notifyUrl", label: "回调地址", type: "url" as const, required: true },
@@ -101,7 +115,7 @@ export const paymentProviderDefinitions: Record<PaymentProviderKind, ProviderDef
     provider: "STRIPE",
     title: "Stripe",
     schemaVersion: 1,
-    fields: [{ key: "secretKey", label: "Secret Key", type: "password", required: true, secret: true }, { key: "webhookSecret", label: "Webhook Secret", type: "password", required: true, secret: true }, { key: "currency", label: "币种", type: "select", required: true, options: [{ label: "CNY", value: "cny" }, { label: "USD", value: "usd" }, { label: "TWD", value: "twd" }, { label: "JPY", value: "jpy" }, { label: "EUR", value: "eur" }, { label: "GBP", value: "gbp" }] }, common.notifyUrl, common.returnUrl],
+    fields: [{ key: "secretKey", label: "Secret Key", type: "password", required: true, secret: true }, { key: "webhookSecret", label: "Webhook Secret", type: "password", required: true, secret: true }, { key: "currency", label: "币种", type: "select", required: true, options: currencySelectOptions(STRIPE_CURRENCIES, (code) => code.toLowerCase()), description: "Stripe 的计价币种；必须与站点货币一致才会出现在前台。" }, common.notifyUrl, common.returnUrl],
     defaults: { schemaVersion: 1, secretKey: "", webhookSecret: "", currency: "cny", notifyUrl: "", returnUrl: "" },
     parseConfig: parseStripeConfig,
     getChannels: () => [],
@@ -128,6 +142,76 @@ export const paymentProviderDefinitions: Record<PaymentProviderKind, ProviderDef
     parseConfig: parsePerpayConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("PERPAY", config), callbackResponse: "json",
     supportedCurrencies: ["CNY"],
   },
+  WECHAT: {
+    provider: "WECHAT", title: "微信支付", schemaVersion: 1,
+    fields: [
+      { key: "mode", label: "支付模式", type: "select", required: true, options: [{ label: "Native 扫码（PC 端）", value: "native" }, { label: "H5 支付（手机浏览器）", value: "h5" }] },
+      { key: "mchId", label: "商户号 mchid", type: "text", required: true },
+      { key: "appId", label: "关联 AppID", type: "text", required: true, description: "appid 需与 mchid 完成绑定。" },
+      { key: "merchantSerialNo", label: "商户 API 证书序列号", type: "text", required: true, description: "微信支付商户平台 → API 安全 → 商户 API 证书的序列号。" },
+      { key: "merchantPrivateKey", label: "商户 API 私钥（PKCS#8）", type: "textarea", required: true, secret: true, description: "apiclient_key.pem 内容，支持 PEM 或裸 Base64。" },
+      { key: "apiV3Key", label: "APIv3 密钥", type: "password", required: true, secret: true, description: "32 位，用于解密支付通知。" },
+      { key: "platformPublicKey", label: "微信支付公钥（PEM）", type: "textarea", required: true, secret: true, description: "用于校验回调签名；平台证书可用 openssl x509 -in platform.pem -pubkey -noout 导出公钥。" },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, mode: "native", mchId: "", appId: "", merchantSerialNo: "", merchantPrivateKey: "", apiV3Key: "", platformPublicKey: "", notifyUrl: "", returnUrl: "" },
+    parseConfig: parseWechatConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("WECHAT", config), callbackResponse: "json",
+    supportedCurrencies: ["CNY"],
+  },
+  LTZF: {
+    provider: "LTZF", title: "蓝兔支付", schemaVersion: 1,
+    fields: [
+      { key: "mchId", label: "商户号", type: "text", required: true, description: "蓝兔支付商户管理中的商户号。" },
+      { key: "key", label: "商户密钥", type: "password", required: true, secret: true },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, mchId: "", key: "", notifyUrl: "", returnUrl: "" },
+    parseConfig: parseLtzfConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("LTZF", config), callbackResponse: "text",
+    supportedCurrencies: ["CNY"],
+  },
+  XUNHUPAY: {
+    provider: "XUNHUPAY", title: "虎皮椒", schemaVersion: 1,
+    fields: [
+      { key: "baseUrl", label: "网关地址", type: "url", required: true, description: "正式环境 https://api.xunhupay.com。" },
+      { key: "appId", label: "APPID", type: "text", required: true, description: "虎皮椒后台支付通道的 APPID；微信与支付宝通道各有一个。" },
+      { key: "appSecret", label: "APPSECRET", type: "password", required: true, secret: true },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, baseUrl: "https://api.xunhupay.com", appId: "", appSecret: "", notifyUrl: "", returnUrl: "" },
+    parseConfig: parseXunhupayConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("XUNHUPAY", config), callbackResponse: "text",
+    supportedCurrencies: ["CNY"],
+  },
+  PAYPAL: {
+    provider: "PAYPAL", title: "PayPal", schemaVersion: 1,
+    fields: [
+      { key: "baseUrl", label: "接口地址", type: "url", required: true, description: "正式环境 https://api.paypal.com；沙箱 https://api.sandbox.paypal.com。" },
+      { key: "clientId", label: "Client ID", type: "text", required: true },
+      { key: "clientSecret", label: "Client Secret", type: "password", required: true, secret: true },
+      { key: "webhookId", label: "Webhook ID", type: "text", required: true, description: "已订阅 PAYMENT.CAPTURE.COMPLETED 的 Webhook ID，用于校验回调签名。" },
+      { key: "currency", label: "币种", type: "select", required: true, options: currencySelectOptions(PAYPAL_CURRENCIES), description: "PayPal 支持的币种；必须与站点货币一致才会出现在前台。" },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, baseUrl: "https://api.paypal.com", clientId: "", clientSecret: "", webhookId: "", currency: "USD", notifyUrl: "", returnUrl: "" },
+    parseConfig: parsePaypalConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("PAYPAL", config), callbackResponse: "text",
+    supportedCurrencies: "config",
+  },
+  NOWPAYMENTS: {
+    provider: "NOWPAYMENTS", title: "NOWPayments", schemaVersion: 1,
+    fields: [
+      { key: "apiKey", label: "API Key", type: "password", required: true, secret: true },
+      { key: "ipnSecret", label: "IPN Secret", type: "password", required: true, secret: true, description: "NOWPayments 后台的 IPN 密钥，用于校验回调签名。" },
+      { key: "currency", label: "计价币种", type: "select", required: true, options: currencySelectOptions(NOWPAYMENTS_CURRENCIES), description: "下发法币报价的币种；必须与站点货币一致才会出现在前台。" },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, apiKey: "", ipnSecret: "", currency: "USD", notifyUrl: "", returnUrl: "" },
+    parseConfig: parseNowpaymentsConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("NOWPAYMENTS", config), callbackResponse: "text",
+    supportedCurrencies: "config",
+  },
 };
 
 const paymentNotifyPaths: Partial<Record<PaymentProviderKind, string>> = {
@@ -137,6 +221,11 @@ const paymentNotifyPaths: Partial<Record<PaymentProviderKind, string>> = {
   STRIPE: "/api/payments/stripe/notify",
   HASHPAY: "/api/payments/hashpay/notify",
   PERPAY: "/api/payments/perpay/notify",
+  WECHAT: "/api/payments/wechat/notify",
+  LTZF: "/api/payments/ltzf/notify",
+  XUNHUPAY: "/api/payments/xunhupay/notify",
+  PAYPAL: "/api/payments/paypal/notify",
+  NOWPAYMENTS: "/api/payments/nowpayments/notify",
 };
 
 export function getProviderDefinition(provider: string) {

@@ -3,7 +3,7 @@ import { retryDuePushes } from "./push/service";
 import { closeExpiredPendingOrders, processPendingAutomaticDeliveries } from "./order/service";
 import { processOrderEvents } from "./email/order-events";
 import { recordScheduledMaintenanceFailure } from "./scheduled-task-log";
-import { reconcilePendingAlipayPayments } from "./payment/reconciliation-service";
+import { reconcilePendingPayments } from "./payment/reconciliation-service";
 import { processPendingSupplierOrders } from "./supplier/process";
 import { runSupplierMaintenance } from "./supplier/maintenance";
 
@@ -12,7 +12,7 @@ export const ORDER_PAYMENT_TIMEOUT_MS = 30 * 60 * 1000;
 export async function runScheduledMaintenance(database: D1Database, runtime: Record<string, unknown>, now = new Date()) {
   const startedAt = now;
   const runFiveMinuteMaintenance = now.getUTCMinutes() % 5 === 0;
-  let reconciliation: Awaited<ReturnType<typeof reconcilePendingAlipayPayments>> | null = null;
+  let reconciliation: Awaited<ReturnType<typeof reconcilePendingPayments>> | null = null;
   let orderCleanup: Awaited<ReturnType<typeof closeExpiredPendingOrders>> | null = null;
   let automaticDelivery: Awaited<ReturnType<typeof processPendingAutomaticDeliveries>> | null = null;
   let orderEvents: Awaited<ReturnType<typeof processOrderEvents>> | null = null;
@@ -26,7 +26,7 @@ export async function runScheduledMaintenance(database: D1Database, runtime: Rec
   if (runFiveMinuteMaintenance) {
     attemptedTasks += 1;
     try {
-      reconciliation = await reconcilePendingAlipayPayments(database, runtime);
+      reconciliation = await reconcilePendingPayments(database, runtime);
       if (reconciliation.failed > 0) failures.push(`支付主动查询失败: ${reconciliation.failed}`);
     } catch (cause) {
       failedTasks += 1;

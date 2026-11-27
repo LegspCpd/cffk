@@ -285,6 +285,10 @@
             </div>
           </div>
           <p v-if="!currencyPreviewHasProducts" class="text-xs text-muted-foreground">当前没有已上架商品，以上为示例价格。</p>
+          <div v-if="currencyIncompatibleProviders.length" class="rounded-md border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-sm text-orange-600 dark:text-orange-400">
+            <p class="font-medium">切换后以下已启用的支付渠道将不再显示在前台：</p>
+            <p class="mt-1">{{ currencyIncompatibleProviders.join("、") }}</p>
+          </div>
         </div>
         <DialogFooter>
           <DialogClose as-child><Button type="button" variant="outline">取消</Button></DialogClose>
@@ -428,6 +432,7 @@ const currencySwitching = ref(false);
 const currencyForm = reactive<{ currency: CurrencyCode; rate: string }>({ currency: "CNY", rate: "1" });
 const currencyPreview = ref<Array<{ name: string; cnyAmount: string; convertedAmount: string }>>([]);
 const currencyPreviewHasProducts = ref(false);
+const currencyIncompatibleProviders = ref<string[]>([]);
 
 const currentRateText = computed(() => currency.value === "CNY" ? "1CNY = 1CNY" : formatRate(currency.value, exchangeRate.value));
 const previewRateText = computed(() => {
@@ -468,6 +473,7 @@ async function openCurrencyConfirm() {
     const preview = await runTelefunc(() => onGetCurrencySwitchPreview({ currency: currencyForm.currency, exchangeRate: rate }), { notifyError: false });
     currencyPreview.value = preview.items;
     currencyPreviewHasProducts.value = preview.hasProducts;
+    currencyIncompatibleProviders.value = preview.incompatibleProviders;
     currencyConfirmOpen.value = true;
   } catch (cause) {
     error.value = userErrorMessage(cause);

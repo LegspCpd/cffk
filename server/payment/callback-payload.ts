@@ -3,6 +3,9 @@ export class PaymentCallbackPayloadError extends Error {}
 export const MAX_PAYMENT_CALLBACK_BYTES = 64 * 1024;
 const MAX_PAYMENT_CALLBACK_FIELDS = 64;
 const MAX_PAYMENT_CALLBACK_FIELD_BYTES = 4 * 1024;
+// These providers deliver a signed JSON envelope whose business fields are nested
+// objects; the adapter reads them from the retained raw body instead.
+const NESTED_JSON_PROVIDERS = new Set(["STRIPE", "PERPAY", "WECHAT", "PAYPAL", "NOWPAYMENTS"]);
 
 function failPayload(): never {
   throw new PaymentCallbackPayloadError("PAYMENT_CALLBACK_PAYLOAD_INVALID");
@@ -42,7 +45,7 @@ export function normalizePaymentCallbackPayload(method: string, url: string, raw
     const payload: Record<string, string> = {};
     for (const [key, item] of entries) {
       if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean" && item !== null) {
-        if (provider === "STRIPE" || provider === "PERPAY") continue;
+        if (NESTED_JSON_PROVIDERS.has(provider ?? "")) continue;
         failPayload();
       }
       const normalized = item === null ? "" : String(item);

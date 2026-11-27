@@ -8,6 +8,19 @@ import { paymentRepository } from "./repository";
 import { getProviderDefinition } from "./registry";
 import type { PaymentProviderKind } from "./registry";
 
+/**
+ * Verified notifications that must be acknowledged without confirming a payment.
+ * Every provider here prefixes its own message, so one set is enough.
+ */
+const ACK_ONLY_MESSAGES = new Set([
+  "STRIPE_EVENT_IGNORED",
+  "STRIPE_PAYMENT_PENDING",
+  "WECHAT_EVENT_IGNORED",
+  "WECHAT_PAYMENT_PENDING",
+  "PAYPAL_EVENT_IGNORED",
+  "NOWPAYMENTS_EVENT_IGNORED",
+]);
+
 export function paymentCallbackResponse(ok: boolean) {
   return { body: ok ? "success" : "fail", contentType: "text/plain", status: ok ? 200 : 400 };
 }
@@ -34,7 +47,7 @@ export class PaymentCallbackService {
       return this.response(provider, false, input);
     }
     // Acknowledge verified events that need no payment confirmation to avoid retries.
-    if (provider === "STRIPE" && result.verified && (result.message === "STRIPE_EVENT_IGNORED" || result.message === "STRIPE_PAYMENT_PENDING")) {
+    if (result.verified && ACK_ONLY_MESSAGES.has(result.message)) {
       await logs.writeBestEffort({ provider, orderNo: result.orderNo, paymentOrderNo: result.paymentOrderNo, eventType: "NOTIFY", verifyStatus: "VERIFIED", message: result.message, payload: input.payload });
       return this.response(provider, true, input);
     }
@@ -80,6 +93,10 @@ export class PaymentCallbackService {
 
   private response(provider: PaymentProviderKind, ok: boolean, metadata?: { headers?: Headers }) {
     if (provider === "PERPAY") return { body: JSON.stringify({ schema: "perpay:webhook-ack:v1", ack: ok, event_id: metadata?.headers?.get("X-PerPay-Webhook-Event-Id") ?? "", delivery_id: metadata?.headers?.get("X-PerPay-Webhook-Delivery-Id") ?? "" }), contentType: "application/json", status: ok ? 200 : 400 };
+    // WeChat Pay retries any notification that is not answered with 200 and
+    // {"code":"SUCCESS"}; 蓝兔支付 expects the uppercase SUCCESS/FAIL text.
+    if (provider === "WECHAT") return { body: JSON.stringify({ code: ok ? "SUCCESS" : "FAIL", message: ok ? "成功" : "失败" }), contentType: "application/json", status: ok ? 200 : 500 };
+    if (provider === "LTZF") return { body: ok ? "SUCCESS" : "FAIL", contentType: "text/plain", status: ok ? 200 : 400 };
     return paymentCallbackResponse(ok);
   }
 }

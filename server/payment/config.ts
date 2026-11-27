@@ -33,6 +33,24 @@ export function providerSupportsCurrency(definition: ProviderDefinition, config:
   return definition.supportedCurrencies.includes(currency);
 }
 
+/**
+ * Names of the enabled providers that cannot settle in `currency`. The currency
+ * switch dialog uses it to warn before those channels disappear from the storefront.
+ */
+export function incompatiblePaymentProviders(rows: readonly { provider: string; name: string; configJson: string }[], currency: CurrencyCode) {
+  return rows.flatMap((row) => {
+    const definition = getProviderDefinition(row.provider);
+    if (!definition) return [];
+    try {
+      const config = parseProviderConfig(row.provider, row.configJson) as unknown as Record<string, unknown>;
+      return providerSupportsCurrency(definition, config, currency) ? [] : [row.name];
+    } catch {
+      // A provider with an invalid configuration is already hidden from the storefront.
+      return [];
+    }
+  });
+}
+
 export async function getEnabledPaymentProviders(database: D1Database): Promise<PublicPaymentProvider[]> {
   const db = createDrizzleDb(database);
   const records = await db

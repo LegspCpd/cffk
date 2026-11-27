@@ -1,12 +1,13 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { telefuncAction } from "@/server/telefunc-action";
 
-import { productSku, productV2, pushChannelConfig, siteSetting } from "@/database/drizzle/schema";
+import { paymentProvider, productSku, productV2, pushChannelConfig, siteSetting } from "@/database/drizzle/schema";
 import { appError } from "@/lib/app-error";
 import { BASE_CURRENCY, convertFromBaseMinor, currencyLabel, formatMinor, isCurrencyCode, parseExchangeRate } from "@/lib/money";
 import { validateSiteSettingsInput, type SiteSettingsInput } from "@/lib/validators/site";
 import { SITE_TRANSLATION_FIELDS, normalizeContentTranslations, readContentTranslations, serializeContentTranslations, type ContentTranslationLocale, type ContentTranslations } from "@/lib/content-translations";
 import { requireAdmin } from "@/server/telefunc-context";
+import { incompatiblePaymentProviders } from "@/server/payment/config";
 import { getSiteSettings, invalidateSiteSettings } from "./public-settings";
 
 async function internalOnGetSiteSettings() {
@@ -91,10 +92,19 @@ async function internalOnGetCurrencySwitchPreview(input: { currency: string; exc
         convertedMinor: convertFromBaseMinor(price, currency, rate),
       }));
 
+  // Enabled providers that cannot settle in the new currency disappear from the
+  // storefront, so the confirmation dialog must name them before the switch.
+  const enabledProviders = await db
+    .select({ provider: paymentProvider.provider, name: paymentProvider.name, configJson: paymentProvider.configJson })
+    .from(paymentProvider)
+    .where(eq(paymentProvider.isEnabled, true));
+  const incompatibleProviders = incompatiblePaymentProviders(enabledProviders, currency);
+
   return {
     currency,
     currencyLabel: currencyLabel(currency),
     exchangeRate: rate,
+    incompatibleProviders,
     items: items.map((item) => ({
       ...item,
       cnyAmount: formatMinor(item.cnyMinor, BASE_CURRENCY),
