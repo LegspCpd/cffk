@@ -9,9 +9,14 @@ import { runSupplierMaintenance } from "./supplier/maintenance";
 
 export const ORDER_PAYMENT_TIMEOUT_MS = 30 * 60 * 1000;
 
-export async function runScheduledMaintenance(database: D1Database, runtime: Record<string, unknown>, now = new Date()) {
+/**
+ * One maintenance pass. `includeHeavy` gates the supplier sync and payment
+ * reconciliation; the request-driven scheduler turns it on once per
+ * HEAVY_MAINTENANCE_INTERVAL_MS.
+ */
+export async function runScheduledMaintenance(database: D1Database, runtime: Record<string, unknown>, now = new Date(), includeHeavy = true) {
   const startedAt = now;
-  const runFiveMinuteMaintenance = now.getUTCMinutes() % 5 === 0;
+  const runFiveMinuteMaintenance = includeHeavy;
   let reconciliation: Awaited<ReturnType<typeof reconcilePendingPayments>> | null = null;
   let orderCleanup: Awaited<ReturnType<typeof closeExpiredPendingOrders>> | null = null;
   let automaticDelivery: Awaited<ReturnType<typeof processPendingAutomaticDeliveries>> | null = null;

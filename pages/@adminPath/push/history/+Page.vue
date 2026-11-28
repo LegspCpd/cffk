@@ -40,7 +40,7 @@
         <div class="grid gap-3">
           <div>
             <h2 class="text-base font-semibold tracking-normal">待发送队列（{{ queued.length }}）</h2>
-            <p class="mt-1 text-sm text-muted-foreground">这些订单通知已写入队列，但还没有被定时任务处理。线上 Worker 每分钟处理一次；本地开发不会自动执行定时任务。可以手动发送或删除。</p>
+            <p class="mt-1 text-sm text-muted-foreground">这些订单通知已写入队列，但还没有被维护任务处理。线上 Worker 随站点访问自动处理，空闲站点不会主动执行。可以手动发送或删除。</p>
           </div>
           <AdminDataTable :columns="queueColumns" :rows="queued" row-key="id" empty-text="当前没有待发送的队列通知。">
             <template #cell-availableAt="{ row }"><span class="whitespace-nowrap text-xs">{{ formatDate(row.availableAt) }}</span></template>
@@ -49,7 +49,7 @@
             <template #cell-orderNo="{ row }"><span class="font-mono text-xs">{{ row.orderNo || "-" }}</span></template>
             <template #cell-recipient="{ row }"><span class="block max-w-52 truncate">{{ row.contactValue || "-" }}</span></template>
             <template #cell-status="{ row }"><Badge variant="outline" class="border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400">{{ row.status === "PROCESSING" ? "处理中" : "排队中" }}</Badge></template>
-            <template #cell-result="{ row }"><span class="block max-w-64 break-all text-xs text-muted-foreground">{{ row.errorMessage || (row.attemptCount > 0 ? `已尝试 ${row.attemptCount} 次` : "等待定时任务处理") }}</span></template>
+            <template #cell-result="{ row }"><span class="block max-w-64 break-all text-xs text-muted-foreground">{{ row.errorMessage || (row.attemptCount > 0 ? `已尝试 ${row.attemptCount} 次` : "等待维护任务处理") }}</span></template>
             <template #actions="{ row }">
               <div class="flex justify-end gap-1">
                 <Button size="sm" variant="outline" :disabled="sendingQueueId === row.id" @click="sendQueued(row.id)">{{ sendingQueueId === row.id ? "发送中..." : "发送" }}</Button>

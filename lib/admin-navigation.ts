@@ -175,10 +175,10 @@ export const adminPages = {
   },
 
   tasks: {
-    title: "定时任务",
+    title: "维护任务",
     path: "/system/tasks",
-    pageTitle: "定时任务",
-    description: "由 Cloudflare Cron 自动执行，这里只记录 Cron 异常；系统最多保留最近 1,000 条异常记录。",
+    pageTitle: "维护任务",
+    description: "随站点访问自动执行（超时关单、自动发货、推送重试、支付对账）；这里只记录异常，最多保留最近 1,000 条。",
   },
 } as const satisfies Record<string, AdminPageMeta>;
 

@@ -89,7 +89,7 @@
                         </ComboboxViewport>
                       </ComboboxList>
                     </Combobox>
-                    <FieldDescription>用于订单、日志和定时任务中的日期时间展示。</FieldDescription>
+                    <FieldDescription>用于订单、日志和维护任务中的日期时间展示。</FieldDescription>
                     <FieldError v-if="errors.length" :errors="errors" />
                   </Field>
                 </VeeField>

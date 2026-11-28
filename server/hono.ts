@@ -2,6 +2,7 @@ import { betterAuthHandler, betterAuthSessionMiddleware } from "./better-auth-ha
 import { PaymentCallbackService } from "./payment/callback-service";
 import { MAX_PAYMENT_CALLBACK_BYTES, normalizePaymentCallbackPayload } from "./payment/callback-payload";
 import { reportUnexpectedRequestError } from "./error-handling";
+import { scheduleMaintenance } from "./maintenance";
 import { registerMediaRoutes } from "./media/routes";
 import { telefuncHandler } from "./telefunc-handler";
 import vike from "@vikejs/hono";
@@ -48,7 +49,24 @@ function getApp() {
     const config = getTurnstileConfig(env);
     return context.json({ enabled: config.enabled, siteKey: config.enabled ? config.siteKey : null });
   });
+  // There is no Cron Trigger: every page render, Telefunc call and payment
+  // callback schedules one throttled maintenance pass after it responds.
+  app.use("*", async (context, next) => {
+    await next();
+    if (context.req.path.startsWith("/assets/")) return;
+    scheduleMaintenance(context.env.DB, context.env, executionContextOf(context));
+  });
   vike(app, [betterAuthSessionMiddleware, betterAuthHandler, telefuncHandler]);
   return app;
 }
+
+/** Hono throws when a request has no execution context (for example in tests). */
+function executionContextOf(context: Context<{ Bindings: Record<string, unknown> & { DB: D1Database } }>) {
+  try {
+    return context.executionCtx;
+  } catch {
+    return undefined;
+  }
+}
+
 export const app = getApp();

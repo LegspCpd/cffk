@@ -34,9 +34,8 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
-  "triggers": {
-    "crons": ["* * * * *"]
-  },
+  // 不使用 Cron Trigger：维护任务由请求驱动（server/maintenance.ts），
+  // 避免占用账号的 5 个 cron 配额，也不依赖 Cloudflare 定时器。
   "observability": {
 		"enabled": true,
 		"head_sampling_rate": 0.1

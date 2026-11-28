@@ -170,7 +170,7 @@ bun run deploy            # 迁移、导入默认数据并部署
 - **服务端**：Hono + Cloudflare Workers
 - **数据库**：Cloudflare D1 + Drizzle ORM
 - **认证**：Better Auth（邮箱密码与双因素认证）
-- **部署与任务**：Wrangler、Cloudflare Cron Trigger
+- **部署与任务**：Wrangler、请求驱动的维护任务（不使用 Cron Trigger）
 - **文件存储**：S3 兼容对象存储
 
 ## ❓ 常见问题

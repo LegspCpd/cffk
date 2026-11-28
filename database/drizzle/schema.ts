@@ -649,6 +649,14 @@ export const scheduledTaskRun = sqliteTable(
   (table) => [index("scheduledTaskRun_task_startedAt_idx").on(table.task, table.startedAt)],
 );
 
+// A single row reserves the request-driven maintenance run, so concurrent
+// isolates can never execute the same maintenance pass twice.
+export const maintenanceLease = sqliteTable("maintenanceLease", {
+  id: integer("id").primaryKey(),
+  lockedUntil: integer("lockedUntil").notNull(),
+  heavyRunAt: integer("heavyRunAt"),
+});
+
 export const s3Config = sqliteTable("s3Config", {
   id: integer("id").primaryKey().default(1),
   configJson: text("configJson").notNull(),
@@ -707,6 +715,7 @@ export const schema = {
   pushLog,
   pushRetry,
   scheduledTaskRun,
+  maintenanceLease,
   supplierAccount,
   supplierBinding,
   supplierOrder,
